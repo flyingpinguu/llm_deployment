@@ -14,3 +14,5 @@ reports/generated
 solution/tests
 assets
 .DS_Store
+app/generated
+app/tests

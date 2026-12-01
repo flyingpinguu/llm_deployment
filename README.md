@@ -1,175 +1,125 @@
-# LLM Application Deployment Project
+# Northstar LLM deployment
 
-Use this repository as a **template** for your LLM deployment project.
-Deploy a production-shaped Northstar support assistant with a typed inference
-API, a reproducible container, resilient caching, and observability for service
-health and LLM-specific behavior. Create pull requests in your own copy even if
-you are working alone, and use them to track your progress.
+A small FastAPI support assistant with an offline provider, an optional
+OpenRouter model, a bounded TTL cache, concurrency controls, and masked traces.
+The implementation lives in `app/`; `solution/` contains the original course
+reference and `project-description.md` retains the assignment.
 
-This assignment combines the preceding FastAPI, container deployment, and
-Langfuse units. Start with a local, repeatable baseline, then collect evidence
-from the hosted service.
+## Run locally
 
-## Learning Objectives
-
-By the end of this repository, you should be able to:
-
-- Build and deploy a complete LLM-powered application with an inference API,
-  containerization, hosted deployment, caching, and production observability.
-- Demonstrate and interpret both service-health metrics such as latency and
-  errors and LLM-specific metrics such as token usage, cost, and answer quality.
-
-## Learning Path
-
-```mermaid
-flowchart LR
-    A["Client"] --> B["Render service"]
-    B --> C["Typed FastAPI contract"]
-    C --> D["Cache and concurrency control"]
-    D --> E["LLM provider"]
-    C --> F["Langfuse observations"]
-    E --> F
-    F --> G["Quality and operations report"]
-```
-
-| File / Folder | Description |
-|---|---|
-| [**Project Description**](project-description.md) | Scenario, milestones, deliverables, and acceptance checklist. |
-
-### Additional Folders and Files
-
-| File / Folder | Description |
-|---|---|
-| [**data/evaluation**](data/evaluation/cases.json) | Shared functional and cache-evaluation cases. |
-| [**data/operations**](data/operations/load_profile.json) | Load profile and service objectives for the report. |
-| [**scripts/load_test.py**](scripts/load_test.py) | Load probe for latency and error-rate checks. |
-| [**solution**](solution/README.md) | Runnable reference scaffold and tests. Inspect after attempting the project. |
-| [**.env.example**](.env.example) | Default settings and credential placeholders. |
-| [**pyproject.toml**](pyproject.toml) | Project configuration and dependencies. |
-| [**uv.lock**](uv.lock) | Dependency lock file. |
-
-## Prerequisites
-
-- **Docker Desktop**: required to build the API image and run the container in milestone 1. Follow the [installation instructions](https://docs.docker.com/get-docker/) if you do not have it yet. Make sure it is **installed and running** before you start milestone 1.
-
-- **Render account**: required to deploy the service in milestone 2. [Sign up](https://dashboard.render.com/register) for free with your GitHub account.
-
-- **Langfuse account**: required to record and inspect traces in milestone 2. [Sign up](https://cloud.langfuse.com) for the free Hobby plan (no credit card required) and create a project used only for this exercise.
-
-> [!NOTE]
-> **Windows Users:** The commands in this repository use bash syntax. Use **Git Bash** (installed with [Git for Windows](https://git-scm.com/downloads/win)) instead of PowerShell to run them.
-
-## Setup
-
-Use [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.5 or newer
-and Python 3.13.17 or a newer 3.13 patch release, as defined in
-[`.python-version`](.python-version).
-
-> [!NOTE]
-> Throughout these steps, text in angle brackets like `<repo-name>` is a **placeholder**. Replace it, including the `< >` brackets, with your own value. For example, `cd <repo-name>` becomes `cd mle-llm-application-deployment-project`.
-
-### 1. Create the Repository from the Template
-
-Click **Use this template** on GitHub.
-
-When creating the repository:
-
-- Set yourself as the **Owner**
-- Choose a repository name
-- Disable **Include all branches**
-- Click **Create repository**
-
-> [!IMPORTANT]
-> If you are working in pairs or groups, only **one person** should complete this step.
-
----
-
-### 2. Add Collaborators (Pairs/Groups Only)
-
-If working with teammates:
-
-1. Open the repository on GitHub
-2. Go to **Settings → Collaborators**
-3. Add your teammates as collaborators
-4. Share the repository link with your team
-
-Teammates should accept the invitation before continuing.
-
----
-
-### 3. Clone the Repository
-
-Copy the SSH URL from the **Code** button on GitHub, then run:
+Use Python 3.13.17 or newer and uv 0.13.5 or newer.
 
 ```bash
-git clone <copied-ssh-url>
-```
-
-The copied SSH URL will look like `git@github.com:<your-username>/<repo-name>.git`.
-
----
-
-### 4. Move into the Project Folder and Install Dependencies
-
-The command below installs all dependencies and creates a virtual environment in `.venv/`.
-
-```bash
-cd <repo-name>
-uv sync
-```
-
----
-
-### 5. Set Up Environment Variables
-
-Copy the provider, service, and tracing settings:
-
-```bash
+uv sync --locked
 cp .env.example .env
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Start with an offline run and local trace output to check your own API. For
-that path, set `MODEL_PROVIDER=dry` in `.env` (the copied file defaults to
-`groq`, which needs a key). `TRACE_SINK=jsonl` is already set. For a live
-run, use the matching provider, model, and credentials from
-[`.env.example`](.env.example).
-
-> [!CAUTION]
-> Never commit `.env`. It is git-ignored because environment files often hold secrets. Only `.env.example`, with placeholder or default values, belongs in the repository.
-
----
-
-### 6. Open the Repository in VS Code
-
-> [!NOTE]
-> Make sure you open VS Code from the project root so it automatically detects the environment created by `uv sync`.
-
-Launch VS Code in the project root folder:
+The default `MODEL_PROVIDER=dry` requires no API key or network access for
+inference. It returns deterministic example answers for the four approved
+support policies and declines other questions; it is a test double, not an LLM.
+Open [the API docs](http://127.0.0.1:8000/docs) to try requests.
 
 ```bash
-code .
+curl --fail http://127.0.0.1:8000/health
+curl --fail http://127.0.0.1:8000/ready
+curl --fail http://127.0.0.1:8000/generate \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt":"What evidence is required for a duplicate-payment refund?"}'
 ```
 
-Select the Python interpreter in `.venv/` created by `uv sync`. Run the [reference solution commands](solution/README.md#run-the-offline-evaluation) from the project root.
+Repeat the generation request to see `cache_hit: true`, zero new tokens, and
+zero cost. For live inference, set `MODEL_PROVIDER=openrouter`,
+`OPENROUTER_API_KEY`, and `OPENROUTER_MODEL` in `.env`, then restart. Never
+commit credentials. Tests explicitly disable dotenv and use offline providers.
 
-## Required Deliverables
+## API contract
 
-Your repository must include:
+| Route | Behavior |
+| --- | --- |
+| `GET /health` | Process liveness; no provider call. |
+| `GET /ready` | Configuration check; 503 for missing credentials or invalid controls. No provider call. |
+| `POST /generate` | Typed generation response with text, model, usage, cost, cache flag, latency, and trace ID. |
 
-- a typed inference API with health, readiness, and generation routes behind a
-  replaceable provider interface,
-- cache and capacity controls: a parameter-aware cache key, TTL, bounded
-  concurrency, and timeouts,
-- a Dockerfile that runs the same service locally and on Render,
-- the service deployed as a Free Render web service, with its URL in the report,
-- Langfuse observations with nested stages, token usage, cost, latency, and a
-  quality score,
-- tests covering valid requests, invalid input, and upstream failures,
-- `reports/deployment_report.md` comparing functional and load results with the
-  supplied objectives and justifying a deployment recommendation.
+Generation accepts `prompt` (1–2,000 characters, not blank), `temperature`
+(0–1, default 0), and `max_tokens` (1–1,000, default 200). Unknown fields and
+invalid inputs return 422 before provider usage. Configuration failures return
+503, upstream errors return 502, and a queue/provider deadline returns 504.
+The deadline covers waiting for a provider slot and calling the provider;
+trace export and HTTP transport time are outside it.
 
-## References & Further Reading
+`usage` reports tokens newly used by this request. Dry-mode counts are word
+counts for testing, not tokenizer measurements. Live `cost_usd` is an estimate
+only when both `PRICE_INPUT_PER_TOKEN` and `PRICE_OUTPUT_PER_TOKEN` are set for
+the selected model; otherwise it is `null`. Dry responses and cache hits cost
+zero. On provider failure, billed usage/cost may be unknown.
 
-- Render: [Free Instances](https://render.com/docs/free) / [Docker on Render](https://render.com/docs/docker) / [Blueprint Specification](https://render.com/docs/blueprint-spec)
-- Langfuse: [Observability](https://langfuse.com/docs/observability/overview) / [Scores](https://langfuse.com/docs/evaluation/scores/overview)
-- [FastAPI Deployment Concepts](https://fastapi.tiangolo.com/deployment/concepts/)
+## Cache and capacity
+
+The process-local cache holds at most `CACHE_MAX_ENTRIES` entries (default
+1,024), expires them after `CACHE_TTL_SECONDS` (300), and evicts the least
+recently used entry when full. Keys include provider, model, the approved policy,
+prompt, temperature, and output limit. Expired entries are removed on lookup
+or insertion; the entry limit bounds retained memory between requests.
+
+`MAX_CONCURRENT_REQUESTS` (4) limits simultaneous provider calls. Requests
+recheck the cache after acquiring a slot to reuse answers filled while waiting.
+Simultaneous misses can still duplicate calls when multiple slots are free.
+Use one worker and one instance for this exercise: each additional process
+would have its own cache and concurrency limit. Restarting clears the cache.
+
+## Docker and Render
+
+Build from the repository root. The image uses the lock file and runs as an
+unprivileged user. `.dockerignore` excludes environment files, tests, and traces.
+
+```bash
+docker build -f app/Dockerfile -t northstar .
+docker run --rm --name northstar -p 8000:8000 -e MODEL_PROVIDER=dry northstar
+```
+
+Docker checks `/health`. `PORT` defaults to 8000 and can be set by the host.
+For Render, create a Docker web service from this repository, leave the root
+directory blank, select `app/Dockerfile`, and use `/health` as its health path.
+`render.yaml` records the intended single-instance dry configuration. Set live
+credentials only in the platform's environment settings. The hosted service
+has not been verified by the local checks below.
+
+## Tracing
+
+By default, one JSON object per sampled request is written to
+`app/generated/traces.jsonl`. Traces contain lengths instead of raw prompts or
+answers, plus cache state, model, status, release, environment, measured queue
+and provider times, token counts, and cost. `TRACE_SAMPLE_RATE` controls sampling
+(default 1.0). Invalid requests are rejected before request tracing.
+
+For Langfuse, set `TRACE_SINK=langfuse` and the credentials in `.env.example`.
+The API's `trace_id` is used as the Langfuse trace ID. Root, cache, preparation,
+and generation observations are exported after execution; their SDK span
+durations describe export, while `queue_ms`, `provider_ms`, and `latency_ms`
+contain measured application timings. Cache hits and queue-only failures have
+no generation observation. File/export operations run outside the event loop;
+export failures are logged without changing the generation HTTP status.
+Pending SDK exports are flushed on graceful shutdown.
+
+The `policy_keyword_heuristic` score is a vocabulary smoke check. It cannot
+establish policy correctness or satisfy a substantive quality objective.
+Trace delivery to Langfuse must be verified separately from HTTP success.
+
+## Verify
+
+```bash
+uv run --locked pytest -q
+uv run --locked ruff check app scripts
+uv run --locked python scripts/evaluate.py --url http://127.0.0.1:8000
+uv run --locked python scripts/load_test.py --url http://127.0.0.1:8000 \
+  --requests 40 --concurrency 5
+```
+
+The evaluator runs the five shared cases (six requests including the repeat),
+checks their expected terms, and reports cache evidence. Start a fresh dry
+process/container before evaluating if you need cold-cache evidence. The load
+probe cycles three prompts, measures HTTP status rather than answer quality,
+and is a separate cache-heavy workload. See
+[the deployment report](reports/deployment_report.md) for measured evidence and
+remaining limits.

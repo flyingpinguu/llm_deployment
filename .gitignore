@@ -5,6 +5,8 @@ dist/
 *.egg-info/
 .venv/
 .env
+.env.*
+!.env.example
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
@@ -15,3 +17,4 @@ dist/
 .DS_Store
 reports/generated/
 solution/generated/
+app/generated/

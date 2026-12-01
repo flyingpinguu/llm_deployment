@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: northstar-support
+    runtime: docker
+    plan: free
+    numInstances: 1
+    dockerfilePath: ./app/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: MODEL_PROVIDER
+        value: dry
+      - key: CACHE_TTL_SECONDS
+        value: "300"
+      - key: CACHE_MAX_ENTRIES
+        value: "1024"
+      - key: MAX_CONCURRENT_REQUESTS
+        value: "4"
+      - key: REQUEST_TIMEOUT_SECONDS
+        value: "30"
+      - key: TRACE_SINK
+        value: jsonl
+      - key: LANGFUSE_TRACING_ENVIRONMENT
+        value: render
